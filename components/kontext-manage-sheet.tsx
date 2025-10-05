@@ -1,84 +1,90 @@
 "use client";
 
-import { useState } from "react";
+import { RefreshCw, LogOut, Mail, ShieldCheck } from "lucide-react";
 import { useKontext } from "@kontext.dev/kontext-sdk/react";
-import { KontextStatus } from "@kontext.dev/kontext-sdk/components";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
-  SheetTrigger,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetDescription,
-  SheetFooter,
+  SheetTrigger,
 } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { RefreshCw, LogOut, Mail, ShieldCheck } from "lucide-react";
 
 export function KontextManageSheet({
   trigger,
 }: {
   trigger: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const { isConnected, isLoading, connectGmail, disconnect, refreshProfile } = useKontext();
+  const {
+    gmailStatus,
+    connectionStatus,
+    connectGmail,
+    refreshProfile,
+    isRefreshingProfile,
+  } = useKontext();
+
+  const readyStates: Array<string | undefined> = ["connected", "ready", "linked", "authenticated"];
+  const isConnected = readyStates.includes(connectionStatus);
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent side="right" className="sm:max-w-lg">
+      <SheetContent side="right" className="sm:max-w-xl">
         <SheetHeader>
-          <SheetTitle>Kontext Connection</SheetTitle>
+          <SheetTitle>Kontext</SheetTitle>
           <SheetDescription>
-            Enable personalized responses based on your communications and preferences.
+            Connect Gmail to tailor responses with your recent context. You control your data and can disconnect anytime.
           </SheetDescription>
         </SheetHeader>
-        <div className="mt-2 space-y-5 px-4 pb-4">
-          {isConnected ? (
-            <>
-              <section className="rounded-lg border bg-background/60 p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="bg-emerald-500 inline-block h-2.5 w-2.5 rounded-full" />
-                  <span className="text-sm font-medium">Personalized responses enabled</span>
-                </div>
-                <div className="text-sm text-muted-foreground">
-                  <KontextStatus />
-                </div>
-              </section>
-              <section className="rounded-lg border bg-muted/30 p-4">
-                <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-                  <ShieldCheck className="h-4 w-4" />
-                  Management
-                </div>
-                <p className="mb-3 text-sm text-muted-foreground">
-                  Refresh your profile to pull recent context or disconnect anytime.
-                </p>
-                <div className="flex items-center justify-end gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => refreshProfile?.()} disabled={isLoading}>
-                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Refresh
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => disconnect()} disabled={isLoading}>
-                    <LogOut className="mr-1.5 h-3.5 w-3.5" /> Disconnect
-                  </Button>
-                </div>
-              </section>
-            </>
-          ) : (
-            <section className="rounded-lg border bg-muted/40 px-6 py-6">
-              <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
-                  <Mail className="h-4 w-4" />
-                </div>
-                <h3 className="text-sm font-medium">Connect Gmail</h3>
-              </div>
-              <p className="mb-4 max-w-md text-sm text-muted-foreground">
-                Tailor responses using your recent context. You control your data and can disconnect anytime.
-              </p>
-              <Button onClick={() => connectGmail()} disabled={isLoading}>Connect Gmail</Button>
-            </section>
-          )}
+
+        <div className="mt-6 space-y-6">
+          <section className="rounded-lg border bg-muted/20 p-4">
+            <div className="mb-2 flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4" />
+              <h3 className="text-sm font-medium">Status</h3>
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {isConnected ? "Connected to Kontext" : "Not connected"}
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Mail className="h-4 w-4" />
+              <h3 className="text-sm font-medium">Connect Gmail</h3>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Tailor responses using your recent context. You control your data and can disconnect anytime.
+            </p>
+            <div className="flex items-center gap-2">
+              <Button onClick={() => connectGmail()} disabled={isRefreshingProfile}>
+                {gmailStatus === "error" ? "Reconnect Gmail" : "Connect Gmail"}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => refreshProfile()}
+                disabled={isRefreshingProfile}
+              >
+                {isRefreshingProfile ? (
+                  <span className="inline-flex items-center gap-1"><RefreshCw className="h-3 w-3 animate-spin" /> Refreshing…</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1"><RefreshCw className="h-3 w-3" /> Refresh</span>
+                )}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  await fetch("/api/kontext/disconnect", { method: "POST" });
+                  window.location.reload();
+                }}
+              >
+                <span className="inline-flex items-center gap-1"><LogOut className="h-3 w-3" /> Disconnect</span>
+              </Button>
+            </div>
+          </section>
         </div>
-        <SheetFooter className="mt-6" />
       </SheetContent>
     </Sheet>
   );

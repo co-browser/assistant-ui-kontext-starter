@@ -2,22 +2,31 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useKontext } from "@kontext.dev/kontext-sdk/react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger, SheetFooter } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetTrigger,
+  SheetFooter,
+} from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 
-type UploadResult = { datasetId: string; jobId: string; status: string };
-type StatusResult = { status: string; progress?: number; error?: string };
-type SearchRow = { id: string | number; score?: number };
-type SearchResult = { namespace: string | null; rows: SearchRow[] };
+type UploadResult = { fileId: string; status: string };
+type StatusResult = { status: string; progress?: number | null; error?: string | null };
+type VaultHit = { id: string; score: number | null; attributes: Record<string, unknown> };
+type VaultQueryResult = { hits: VaultHit[]; answer?: { text: string | null } };
 
-export function KontextDatasetsPanel({
+export function KontextVaultPanel({
   trigger,
 }: {
   trigger: React.ReactNode;
 }) {
-  const { isConnected } = useKontext();
+  const { isUserReady, isGmailConnected, gmailStatus } = useKontext();
+  const vaultEnabled = isUserReady && isGmailConnected;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"upload" | "search">("upload");
 
@@ -31,11 +40,10 @@ export function KontextDatasetsPanel({
 
   // Search state
   const [query, setQuery] = useState("");
-  const [datasetId, setDatasetId] = useState<string>("");
   const [topK, setTopK] = useState<number>(5);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
+  const [searchResult, setSearchResult] = useState<VaultQueryResult | null>(null);
 
   useEffect(() => {
     return () => {
@@ -59,22 +67,43 @@ export function KontextDatasetsPanel({
       setUploadError("Only .txt or .json supported");
       return;
     }
+    if (!vaultEnabled) {
+      setUploadError(
+        gmailStatus === "connected"
+          ? "Kontext is still initializing"
+          : "Connect Gmail to upload"
+      );
+      return;
+    }
     setUploading(true);
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/kontext/datasets/upload", { method: "POST", body: fd });
+      const res = await fetch("/api/kontext/vault/upload", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Upload failed");
-      setUploadResult(data as UploadResult);
-      // Start polling
+
+      const fileId = data?.fileId as string | undefined;
+      setUploadResult({ fileId: fileId ?? "", status: data?.status ?? "processing" });
+
+      if (!fileId) {
+        setStatus({ status: data?.status ?? "processing" });
+        return;
+      }
+
       pollRef.current = window.setInterval(async () => {
-        const u = await fetch(`/api/kontext/datasets/status?jobId=${encodeURIComponent(data.jobId)}`);
-        const s = await u.json();
-        setStatus(s);
-        if (s?.status === "completed" || s?.status === "error" || s?.status === "failed") {
+        try {
+          const u = await fetch(`/api/kontext/vault/status?fileId=${encodeURIComponent(fileId)}`);
+          const s = await u.json();
+          setStatus({ status: s?.status ?? "processing", progress: s?.progress, error: s?.error });
+          if (s?.status === "completed" || s?.status === "error" || s?.status === "failed") {
+            if (pollRef.current) window.clearInterval(pollRef.current);
+            pollRef.current = null;
+          }
+        } catch {
           if (pollRef.current) window.clearInterval(pollRef.current);
           pollRef.current = null;
+          setStatus({ status: "error" });
         }
       }, 1000);
     } catch (e: unknown) {
@@ -91,16 +120,24 @@ export function KontextDatasetsPanel({
       setSearchError("Enter a query");
       return;
     }
+    if (!vaultEnabled) {
+      setSearchError(
+        gmailStatus === "connected"
+          ? "Kontext is still initializing"
+          : "Connect Gmail first"
+      );
+      return;
+    }
     setSearching(true);
     try {
-      const res = await fetch("/api/kontext/datasets/search", {
+      const res = await fetch("/api/kontext/vault/search", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query, datasetId: datasetId || undefined, topK }),
+        body: JSON.stringify({ query, topK }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Search failed");
-      setSearchResult(data as SearchResult);
+      setSearchResult(data as VaultQueryResult);
     } catch (e: unknown) {
       setSearchError(e instanceof Error ? e.message : "Search failed");
     } finally {
@@ -108,29 +145,35 @@ export function KontextDatasetsPanel({
     }
   };
 
-  const latestDatasetId = useMemo(() => uploadResult?.datasetId || "", [uploadResult]);
+  const latestFileId = useMemo(() => uploadResult?.fileId ?? "", [uploadResult]);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
       <SheetContent side="right" className="sm:max-w-xl">
         <SheetHeader>
-          <SheetTitle>Kontext Datasets</SheetTitle>
+          <SheetTitle>Kontext Vault</SheetTitle>
           <SheetDescription>
-            Upload .txt or .json to Kontext, then run vector search against your dataset.
+            Upload .txt or .json files to your personal vault and run semantic search across them.
           </SheetDescription>
         </SheetHeader>
 
         <div className="mt-4 space-y-6">
-          {!isConnected && (
+          {!vaultEnabled && (
             <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              Connect Kontext to enable uploads and search.
+              {gmailStatus === "connected"
+                ? "Kontext is finalizing setup — try again shortly."
+                : "Connect Gmail to use the Kontext vault."}
             </div>
           )}
 
           <div className="flex items-center gap-2">
-            <Button variant={tab === "upload" ? "default" : "ghost"} size="sm" onClick={() => setTab("upload")}>Upload</Button>
-            <Button variant={tab === "search" ? "default" : "ghost"} size="sm" onClick={() => setTab("search")}>Vector Search</Button>
+            <Button variant={tab === "upload" ? "default" : "ghost"} size="sm" onClick={() => setTab("upload")}>
+              Upload
+            </Button>
+            <Button variant={tab === "search" ? "default" : "ghost"} size="sm" onClick={() => setTab("search")}>
+              Search
+            </Button>
           </div>
 
           {tab === "upload" ? (
@@ -140,10 +183,10 @@ export function KontextDatasetsPanel({
                 type="file"
                 accept=".txt,application/json"
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
-                disabled={!isConnected || uploading}
+                disabled={!vaultEnabled || uploading}
               />
               <div className="flex items-center gap-2">
-                <Button onClick={handleUpload} disabled={!isConnected || uploading || !file}>
+                <Button onClick={handleUpload} disabled={!vaultEnabled || uploading || !file}>
                   {uploading ? "Uploading…" : "Upload to Kontext"}
                 </Button>
                 {uploadError && <span className="text-sm text-destructive">{uploadError}</span>}
@@ -151,11 +194,9 @@ export function KontextDatasetsPanel({
               {uploadResult && (
                 <div className="rounded-md border p-3 text-sm">
                   <div className="font-medium">Upload started</div>
-                  <div className="text-muted-foreground mt-1">datasetId: <code>{uploadResult.datasetId}</code></div>
-                  <div className="text-muted-foreground">jobId: <code>{uploadResult.jobId}</code></div>
+                  <div className="text-muted-foreground mt-1">fileId: <code>{uploadResult.fileId || "—"}</code></div>
                   <Separator className="my-2" />
                   <div>Status: {status?.status || uploadResult.status}</div>
-                  {status?.progress !== undefined && <div>Progress: {Math.round(status.progress!)}%</div>}
                   {status?.error && <div className="text-destructive">{status.error}</div>}
                 </div>
               )}
@@ -165,19 +206,18 @@ export function KontextDatasetsPanel({
               <div className="grid grid-cols-1 gap-3">
                 <label className="text-sm">
                   <span className="mb-1 block text-muted-foreground">Query</span>
-                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="What activities does Alice enjoy?" />
-                </label>
-                <label className="text-sm">
-                  <span className="mb-1 block text-muted-foreground">Dataset ID (optional)</span>
-                  <Input value={datasetId} onChange={(e) => setDatasetId(e.target.value)} placeholder={latestDatasetId || "Use latest by default"} />
+                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="What did I capture about onboarding?" />
                 </label>
                 <label className="text-sm">
                   <span className="mb-1 block text-muted-foreground">Top K</span>
                   <Input type="number" value={topK} min={1} max={20} onChange={(e) => setTopK(Number(e.target.value || 5))} />
                 </label>
+                <label className="text-sm text-muted-foreground">
+                  Latest upload ID: <code>{latestFileId || "None"}</code>
+                </label>
               </div>
               <div className="flex items-center gap-2">
-                <Button onClick={handleSearch} disabled={!isConnected || searching || !query.trim()}>
+                <Button onClick={handleSearch} disabled={!vaultEnabled || searching || !query.trim()}>
                   {searching ? "Searching…" : "Search"}
                 </Button>
                 {searchError && <span className="text-sm text-destructive">{searchError}</span>}
@@ -185,16 +225,26 @@ export function KontextDatasetsPanel({
               {searchResult && (
                 <div className="rounded-md border p-3 text-sm">
                   <div className="font-medium">Results</div>
-                  <div className="text-muted-foreground mt-1">namespace: <code>{searchResult.namespace ?? "null"}</code></div>
                   <Separator className="my-2" />
-                  <div className="space-y-1">
-                    {searchResult.rows.length === 0 && <div className="text-muted-foreground">No matches</div>}
-                    {searchResult.rows.map((r, i) => (
-                      <div key={`${r.id}-${i}`} className="flex items-center justify-between">
-                        <span>id: <code>{String(r.id)}</code></span>
-                        {typeof r.score === "number" && <span className="text-muted-foreground">score: {r.score.toFixed(3)}</span>}
+                  <div className="space-y-2">
+                    {searchResult.hits.length === 0 && (
+                      <div className="text-muted-foreground">No matches</div>
+                    )}
+                    {searchResult.hits.map((hit, i) => (
+                      <div key={`${hit.id}-${i}`} className="rounded-md border p-2">
+                        <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
+                          <span>ID: {hit.id.slice(0, 8)}…</span>
+                          {typeof hit.score === "number" && <span>score: {hit.score.toFixed(3)}</span>}
+                        </div>
+                        <div className="text-sm">{renderSnippet(hit.attributes)}</div>
                       </div>
                     ))}
+                    {searchResult.answer?.text && (
+                      <div className="rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">
+                        <div className="font-medium text-xs mb-1">Answer</div>
+                        {searchResult.answer.text}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -206,4 +256,15 @@ export function KontextDatasetsPanel({
       </SheetContent>
     </Sheet>
   );
+}
+
+function renderSnippet(attributes: Record<string, unknown>) {
+  const candidates = ["snippet", "text", "content", "summary"];
+  for (const key of candidates) {
+    const value = attributes[key];
+    if (typeof value === "string" && value.trim()) {
+      return value;
+    }
+  }
+  return "No content available";
 }

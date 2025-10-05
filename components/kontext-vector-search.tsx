@@ -2,22 +2,29 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useKontext } from "@kontext.dev/kontext-sdk/react";
-import { Search, Loader2 } from "lucide-react";
-
-type SearchRow = { 
-  id: string | number; 
-  score?: number;
-  attributes?: Record<string, unknown>;
-  text?: string;
+import { Loader2, Search } from "lucide-react";
+import { useKontextVault } from "@/components/kontext-vault-provider";
+type VaultSearchHit = {
+  id: string;
+  score: number | null;
+  attributes: Record<string, unknown>;
 };
-type SearchResult = { namespace: string | null; rows: SearchRow[] };
+
+type VaultSearchResult = {
+  hits: VaultSearchHit[];
+  answer?: {
+    text: string | null;
+  };
+};
 
 export function KontextVectorSearch() {
-  const { isConnected } = useKontext();
+  const { isUserReady } = useKontext();
+  const { selectedFileId } = useKontextVault();
+  const vaultEnabled = isUserReady;
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [res, setRes] = useState<SearchResult | null>(null);
+  const [res, setRes] = useState<VaultSearchResult | null>(null);
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -27,21 +34,21 @@ export function KontextVectorSearch() {
     setErr(null);
     setRes(null);
     if (!q.trim()) return;
-    if (!isConnected) {
-      setErr("Connect Kontext first");
+    if (!vaultEnabled) {
+      setErr("Kontext is still getting ready");
       setOpen(true);
       return;
     }
     setBusy(true);
     try {
-      const r = await fetch("/api/kontext/datasets/search", {
+      const r = await fetch("/api/kontext/vault/search", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: q, topK: 5 }),
+        body: JSON.stringify({ query: q, topK: 5, fileId: selectedFileId ?? undefined }),
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data?.error || "Search failed");
-      setRes(data as SearchResult);
+      setRes(data as VaultSearchResult);
       setOpen(true);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Search failed");
@@ -69,6 +76,12 @@ export function KontextVectorSearch() {
 
   return (
     <div ref={containerRef} className="relative w-full">
+      <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
+        <span className="font-medium text-foreground">Vector search</span>
+        <span className="rounded-full border border-muted-foreground/30 px-2 py-0.5 text-[10px]">
+          {selectedFileId ? `File ${selectedFileId.slice(0, 8)} only` : "All files"}
+        </span>
+      </div>
       <form onSubmit={submit} className="relative">
         <input
           value={q}
@@ -78,7 +91,7 @@ export function KontextVectorSearch() {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && q.trim() && !busy && isConnected) {
+            if (e.key === "Enter" && q.trim() && !busy && vaultEnabled) {
               submit();
             }
           }}
@@ -87,7 +100,7 @@ export function KontextVectorSearch() {
         {focused && q.trim() && (
           <button
             type="submit"
-            disabled={busy || !isConnected}
+            disabled={busy || !vaultEnabled}
             className="absolute right-1 top-1/2 -translate-y-1/2 p-1 hover:bg-muted/50 rounded transition-colors disabled:opacity-50"
             aria-label={busy ? "Searching..." : "Search"}
             onMouseDown={(e) => e.preventDefault()} // Prevent blur when clicking button
@@ -115,28 +128,29 @@ export function KontextVectorSearch() {
           )}
           {res && !busy && (
             <div className="space-y-3">
-              <div className="text-xs text-muted-foreground border-b pb-2">
-                Namespace: <code className="text-[10px]">{res.namespace ?? "null"}</code>
-              </div>
-              {res.rows.length === 0 ? (
+              {res.hits.length === 0 ? (
                 <div className="text-sm text-muted-foreground">No matches found</div>
               ) : (
                 <div className="space-y-2">
-                  {res.rows.map((r, i) => (
-                    <div key={`${r.id}-${i}`} className="rounded-md border p-2">
+                  {res.hits.map((hit, i) => (
+                    <div key={`${hit.id}-${i}`} className="rounded-md border p-2">
                       <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
-                        <span>ID: {String(r.id).slice(0, 8)}...</span>
-                        {typeof r.score === "number" && (
-                          <span>Score: {r.score.toFixed(3)}</span>
+                        <span>ID: {hit.id.slice(0, 8)}...</span>
+                        {typeof hit.score === "number" && (
+                          <span>Score: {hit.score.toFixed(3)}</span>
                         )}
                       </div>
                       <div className="text-sm">
-                        {typeof (r.attributes as Record<string, unknown> | undefined)?.text === "string"
-                          ? String((r.attributes as Record<string, unknown>).text)
-                          : r.text ?? "No content available"}
+                        {renderVaultSnippet(hit.attributes)}
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+              {res.answer?.text && (
+                <div className="rounded-md border p-2 text-xs text-muted-foreground">
+                  <div className="font-medium text-xs mb-1">Answer</div>
+                  {res.answer.text}
                 </div>
               )}
             </div>
@@ -145,4 +159,22 @@ export function KontextVectorSearch() {
       )}
     </div>
   );
+}
+
+function renderVaultSnippet(attributes: Record<string, unknown>) {
+  const text = extractAttribute(attributes, ["snippet", "text", "content"]);
+  if (text) return String(text);
+  const subject = extractAttribute(attributes, ["subject", "title"]);
+  if (subject) return String(subject);
+  return "No content available";
+}
+
+function extractAttribute(source: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === "string" && value.trim()) {
+      return value;
+    }
+  }
+  return null;
 }

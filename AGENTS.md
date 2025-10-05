@@ -6,7 +6,7 @@
   - `assistant.tsx`, `layout.tsx`, `page.tsx`, `globals.css`.
 - `components/`: Reusable UI.
   - `assistant-ui/*`, `kontext-provider.tsx`, `kontext-connect-button.tsx`, `ui/*`, `app-sidebar.tsx`.
-- `hooks/`: React hooks (`useKontextCookie.tsx`, `use-mobile.ts`).
+- `hooks/`: React hooks (`useKontextUserId.tsx`, `use-mobile.ts`).
 - `lib/`: Client state/utilities (`kontext-store.ts`, `utils.ts`).
 - Config: `next.config.ts`, `eslint.config.mjs`, `tsconfig.json`, `components.json`.
 - Tests: colocate `*.test.ts(x)` near code or in `__tests__/`.
@@ -37,7 +37,7 @@
 
 ## Security & Configuration Tips
 - Store secrets in `.env.local`; never commit keys.
-- Required: `OPENAI_API_KEY`, `KONTEXT_API_KEY`, `NEXT_PUBLIC_KONTEXT_API_KEY`.
+- Required: `OPENAI_API_KEY`, `KONTEXT_API_KEY`, `KONTEXT_API_URL`, `NEXT_PUBLIC_KONTEXT_API_URL`.
 - Kontext: set allowed origins in the dashboard (dev: `http://localhost:3000`).
 - Remove verbose debug logs before shipping.
 

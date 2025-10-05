@@ -1,12 +1,22 @@
 "use client";
 
-import { KontextProvider } from '@kontext.dev/kontext-sdk/react';
-import { ReactNode } from 'react';
+import { KontextApp } from "@kontext.dev/kontext-sdk/react";
+import { ReactNode } from "react";
 
-export function AppKontextProvider({ children }: { children: ReactNode }) {
+interface AppKontextProviderProps {
+  userId: string;
+  children: ReactNode;
+}
+
+export function AppKontextProvider({ userId, children }: AppKontextProviderProps) {
+  const apiUrl = process.env.NEXT_PUBLIC_KONTEXT_API_URL;
   return (
-    <KontextProvider apiKey={process.env.NEXT_PUBLIC_KONTEXT_API_KEY!}>
+    <KontextApp
+      userId={userId}
+      userTokenEndpoint="/api/kontext/user-token"
+      {...(apiUrl ? { apiUrl } : {})}
+    >
       {children}
-    </KontextProvider>
+    </KontextApp>
   );
 }
