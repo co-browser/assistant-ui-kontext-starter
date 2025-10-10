@@ -11,13 +11,15 @@ export function KontextHeaderStatus() {
     isUserReady,
     isGmailConnected,
     isLoading,
+    gmailStatus,
   } = useKontext();
 
-  const readyStates: Array<string | undefined> = ["connected", "ready", "linked", "authenticated"];
+  const readyStates: Array<string | undefined> = ["ready", "connected", "linked", "authenticated"];
   const isConnected = readyStates.includes(connectionStatus);
-  const initializing = isLoading || connectionStatus === "initializing" || !isUserReady;
+  const statusLoading =
+    isLoading || connectionStatus === "initializing" || !isUserReady || gmailStatus === "unknown";
 
-  if (initializing) {
+  if (statusLoading) {
     return (
       <div className="flex items-center gap-1.5">
         <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/70" />

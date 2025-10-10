@@ -15,6 +15,7 @@ import {
   ArrowUpIcon,
   CopyIcon,
   CheckIcon,
+  Loader2,
   PencilIcon,
   RefreshCwIcon,
   ChevronLeftIcon,
@@ -291,8 +292,10 @@ const MessageError: FC = () => {
 };
 
 const AssistantMessage: FC = () => {
-  const { isGmailConnected, connectionStatus } = useKontext();
-  const showConnectCta = !isGmailConnected && connectionStatus !== "initializing";
+  const { isGmailConnected, connectionStatus, isLoading, isUserReady, gmailStatus } = useKontext();
+  const statusLoading =
+    isLoading || connectionStatus === "initializing" || !isUserReady || gmailStatus === "unknown";
+  const showConnectCta = !statusLoading && !isGmailConnected;
   return (
     <MessagePrimitive.Root asChild>
       <motion.div
@@ -316,14 +319,24 @@ const AssistantMessage: FC = () => {
             }}
           />
           <MessageError />
-          {showConnectCta && (
-            <div className="mt-3 inline-flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-muted-foreground/25 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              <div className="leading-tight">
-                <span className="font-medium text-foreground">Connect Gmail for personalization.</span>
+          <MessagePrimitive.If last>
+            {statusLoading && (
+              <div className="mt-3 inline-flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-muted-foreground/25 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span className="font-medium text-foreground">Preparing Kontext…</span>
+                </div>
               </div>
-              <KontextConnectButton size="sm" connectLabel="Connect Gmail" reconnectLabel="Reconnect" />
-            </div>
-          )}
+            )}
+            {showConnectCta && (
+              <div className="mt-3 inline-flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-muted-foreground/25 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <div className="leading-tight">
+                  <span className="font-medium text-foreground">Connect Gmail for personalization.</span>
+                </div>
+                <KontextConnectButton size="sm" connectLabel="Connect Gmail" reconnectLabel="Reconnect" />
+              </div>
+            )}
+          </MessagePrimitive.If>
         </div>
 
         <AssistantActionBar />

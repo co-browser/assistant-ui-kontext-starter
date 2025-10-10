@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useMemo } from "react";
+import type { UIMessage } from "ai";
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/react-ai-sdk";
 import { Thread } from "@/components/assistant-ui/thread";
@@ -18,12 +20,32 @@ import {
 } from "@/components/ui/breadcrumb";
 import { KontextHeaderStatus } from "@/components/kontext-header-status";
 import { KontextVaultProvider } from "@/components/kontext-vault-provider";
+import {
+  getThreadStorageKey,
+  useInitialMessages,
+  writeMessagesToStorage,
+} from "@/lib/use-thread-history-persistence";
 
 export const Assistant = () => {
-  const runtime = useChatRuntime();
+  const storageKey = useMemo(() => getThreadStorageKey(), []);
+  const { messages: initialMessages, isLoaded } = useInitialMessages(storageKey);
+
+  const onFinish = useCallback(
+    ({ messages }: { messages: UIMessage[] }) => {
+      writeMessagesToStorage(storageKey, messages);
+    },
+    [storageKey],
+  );
+
+  const runtimeConfig = useMemo(
+    () => ({ messages: initialMessages, onFinish }),
+    [initialMessages, onFinish],
+  );
+
+  const runtime = useChatRuntime(runtimeConfig);
 
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
+    <AssistantRuntimeProvider runtime={runtime} key={isLoaded ? "loaded" : "loading"}>
       <KontextVaultProvider>
         <SidebarProvider>
           <div className="flex h-dvh w-full pr-0.5">
