@@ -5,7 +5,10 @@ import { ReactNode } from 'react';
 
 export function AppKontextProvider({ children }: { children: ReactNode }) {
   return (
-    <KontextProvider apiKey={process.env.NEXT_PUBLIC_KONTEXT_API_KEY!}>
+    <KontextProvider
+      apiUrl={process.env.NEXT_PUBLIC_KONTEXT_API_URL!}
+      apiKey={process.env.NEXT_PUBLIC_KONTEXT_API_KEY!}
+    >
       {children}
     </KontextProvider>
   );
