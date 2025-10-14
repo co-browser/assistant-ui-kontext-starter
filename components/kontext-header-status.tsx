@@ -1,82 +1,79 @@
 "use client";
 
 import { useKontext } from "@kontext.dev/kontext-sdk/react";
+import { KontextConnectButton } from "@kontext.dev/kontext-sdk/components";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { KontextManageDropdown } from "@/components/kontext-manage-dropdown";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-
 export function KontextHeaderStatus() {
-  const { isConnected, isLoading, error, connectGmail } = useKontext();
+  const {
+    connectionStatus,
+    isUserReady,
+    isGmailConnected,
+    isLoading,
+    gmailStatus,
+  } = useKontext();
 
-  if (isLoading) {
+  const readyStates: Array<string | undefined> = ["ready", "connected", "linked", "authenticated"];
+  const isConnected = readyStates.includes(connectionStatus);
+  const statusLoading =
+    isLoading || connectionStatus === "initializing" || !isUserReady || gmailStatus === "unknown";
+
+  if (statusLoading) {
     return (
       <div className="flex items-center gap-1.5">
         <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/70" />
-        <span className="text-xs font-medium text-muted-foreground">Personalization</span>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-medium text-destructive">Personalization error</span>
-        <KontextManageDropdown
-          trigger={
-            <div className="relative inline-block group align-middle">
-              <div className="pointer-events-none absolute -inset-1 rounded-md bg-gradient-to-r from-purple-600/20 to-pink-600/20 blur opacity-60 group-hover:opacity-100 transition duration-300" />
-              <Button variant="ghost" size="sm" className="relative h-8 px-2.5 text-xs bg-background/80 ring-1 ring-border/50 hover:bg-background/90">
-                Manage
-              </Button>
-            </div>
-          }
-        />
+        <span className="text-xs font-medium text-muted-foreground">Preparing Kontext…</span>
       </div>
     );
   }
 
   if (isConnected) {
     return (
-      <div className="flex items-center gap-2">
-        <div className="flex items-center gap-1">
-          <span className="bg-emerald-500/70 h-1 w-1 rounded-full" />
-          <span className="text-xs font-medium">Personalized</span>
+      <div className="flex items-center justify-between rounded-lg border border-dashed border-muted-foreground/30 bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          {isGmailConnected ? (
+            <span className="glow-kontext inline-flex items-center px-1 font-medium text-foreground">
+              Personalized with Gmail
+            </span>
+          ) : (
+            <span className="inline-flex items-center px-1 font-medium text-foreground">
+              Connect Gmail for personalization
+            </span>
+          )}
         </div>
-        <KontextManageDropdown
-          trigger={
-            <div className="relative inline-block group align-middle">
-              <div className="pointer-events-none absolute -inset-1 rounded-md bg-gradient-to-r from-purple-600/20 to-pink-600/20 blur opacity-60 group-hover:opacity-100 transition duration-300" />
-              <Button variant="ghost" size="sm" className="relative h-8 px-2.5 text-xs bg-background/80 ring-1 ring-border/50 hover:bg-background/90">
+        {isGmailConnected ? (
+          <KontextManageDropdown
+            trigger={
+              <Button variant="outline" size="sm" className="ml-3 h-7 px-3 text-xs">
                 Manage
               </Button>
-            </div>
-          }
-        />
+            }
+          />
+        ) : (
+          <KontextManageDropdown
+            trigger={
+              <KontextConnectButton
+                size="sm"
+                connectLabel="Connect Gmail"
+                reconnectLabel="Reconnect Gmail"
+                className="ml-3 inline-flex h-7 items-center gap-1 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              />
+            }
+          />
+        )}
       </div>
     );
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div className="flex items-center gap-1">
-            <span className="bg-muted-foreground/40 h-1 w-1 rounded-full" />
-            <span className="text-xs font-medium">Use Kontext</span>
-          </div>
-        </TooltipTrigger>
-        <TooltipContent sideOffset={6}>
-          <p className="text-[10px]">Connect to enable personalized responses</p>
-          <p className="text-[10px] text-muted-foreground">based on your communications</p>
-        </TooltipContent>
-      </Tooltip>
-      <div className="relative inline-block group align-middle">
-        <div className="pointer-events-none absolute -inset-1 rounded-md bg-gradient-to-r from-purple-600/20 to-pink-600/20 blur opacity-60 group-hover:opacity-100 transition duration-300" />
-        <Button size="sm" variant="ghost" className="relative h-8 px-2.5 text-xs bg-background/80 ring-1 ring-border/50 hover:bg-background/90" onClick={() => connectGmail()}>
-          Connect
-        </Button>
-      </div>
+    <div className="flex flex-col items-start gap-1">
+      <KontextConnectButton
+        size="sm"
+        connectLabel="Connect Gmail"
+        reconnectLabel="Reconnect Gmail"
+      />
+      <span className="text-[10px] text-muted-foreground">Connect Gmail to personalize Profile and Vault</span>
     </div>
   );
 }

@@ -5,7 +5,8 @@ Production-ready AI chatbot with personalized responses powered by [assistant-ui
 ## Features
 
 - Beautiful UI built with assistant-ui composable primitives and shadcn/ui
-- Personalized AI responses tailored to each user via Gmail context
+- User-ID-first auth flow with short-lived Kontext tokens minted by your backend
+- Personalized AI responses powered by Kontext profile + vault data (Gmail optional but supported)
 - Production-ready with streaming, auto-scroll, and error handling
 - Privacy-first design with user-controlled data and one-click disconnect
 - Responsive design for desktop and mobile
@@ -16,7 +17,8 @@ Production-ready AI chatbot with personalized responses powered by [assistant-ui
 
 - Node.js 18+ 
 - OpenAI API key
-- Kontext API keys (get yours at [dashboard.kontext.dev](https://dashboard.kontext.dev))
+- Kontext API key (get yours at [dashboard.kontext.dev](https://dashboard.kontext.dev))
+- Local checkout of `persona-builder/packages/kontext-sdk` to link the latest SDK
 
 ### Installation
 
@@ -28,6 +30,9 @@ cd assistant-ui-kontext-starter
 # Install dependencies
 npm install
 
+# This repo links the SDK from ../persona-builder/packages/kontext-sdk
+# adjust the path in package.json if your local checkout differs
+
 # Copy environment variables
 cp .env.example .env.local
 ```
@@ -38,9 +43,9 @@ cp .env.example .env.local
 
 ```env
 # Kontext SDK
-NEXT_PUBLIC_KONTEXT_API_KEY=ktextXXXXXXXXXXXXXXXX
 KONTEXT_API_KEY=ktextXXXXXXXXXXXXXXXX
-# (Optional) NEXT_PUBLIC_KONTEXT_API_URL=https://api.kontext.dev
+KONTEXT_API_URL=https://api.kontext.dev
+NEXT_PUBLIC_KONTEXT_API_URL=https://api.kontext.dev
 
 # OpenAI
 OPENAI_API_KEY=sk-XXXXXXXXXXXXXXXXXX
@@ -60,10 +65,11 @@ Open [http://localhost:3000](http://localhost:3000) to view the application.
 
 ## How It Works
 
-1. **Gmail Connection**: Users authorize Gmail access through Kontext OAuth flow
-2. **Context Processing**: Kontext extracts relevant context from emails in the background
-3. **Personalized Responses**: AI responses are enhanced with user-specific context
-4. **Privacy Control**: Users can disconnect anytime, triggering complete data deletion
+1. **User identity**: The app mints a UUID per visitor and stores it in a first-party cookie so both client and API routes can address the same Kontext user.
+2. **Token minting**: `/api/kontext/user-token` exchanges your developer API key + user ID for a short-lived JWT; `<KontextApp>` refreshes it automatically in the browser.
+3. **Vault & profile**: Gmail connection (optional) unlocks vault uploads plus profile enrichment; both surfaces consume the same tokenized Kontext client.
+4. **Personalized chat**: The chat API requests a profile prompt via `kontext.profile.getProfile`, optionally scoped by the user’s latest message.
+5. **Privacy control**: Users can refresh or disconnect Gmail at any time, clearing access while preserving their generated user ID.
 
 ### Focused Retrieval (userQuery)
 
@@ -77,17 +83,20 @@ Open [http://localhost:3000](http://localhost:3000) to view the application.
 
 ```text
 ├── app/
-│   ├── api/chat/route.ts       # AI endpoint with Kontext integration
-│   ├── assistant.tsx            # Main chat UI component
-│   └── layout.tsx               # App layout with KontextProvider
+│   ├── api/chat/route.ts       # AI endpoint with Kontext profile integration
+│   ├── api/kontext/user-token/ # User-token minting endpoint (BFF)
+│   ├── api/kontext/vault/      # Vault upload/search/status API routes
+│   ├── assistant.tsx           # Main chat UI component
+│   └── layout.tsx              # App layout (mints user IDs)
 ├── components/
-│   ├── kontext-provider.tsx    # Kontext SDK provider wrapper
-│   ├── kontext-connect-button.tsx # Gmail connection interface
-│   └── assistant-ui/            # Chat UI components
+│   ├── kontext-provider.tsx    # KontextApp wrapper with user-token endpoint
+│   ├── kontext-header-status.tsx # Gmail/vault management affordances
+│   └── assistant-ui/           # Chat UI components
 ├── hooks/
-│   └── useKontextCookie.tsx    # Cookie management for authentication
+│   └── useKontextUserId.tsx    # Sync Kontext user ID cookies on the client
 └── lib/
-    └── kontext-store.ts         # Client-side state management
+    ├── server-kontext.ts        # Helper to instantiate server-side Kontext client
+    └── user-id.ts               # Ensures per-user UUID cookies
 ```
 
 ## Customization
@@ -116,10 +125,10 @@ const result = streamText({
 Configure privacy levels in `app/api/chat/route.ts`:
 
 ```typescript
-const context = await persona.getContext({
+const profile = await kontext.profile.getProfile({
   userId,
-  task: 'chat',
-  privacyLevel: 'strict', // Options: 'strict' | 'moderate' | 'none'
+  task: "chat",
+  privacyLevel: "strict", // Options: 'strict' | 'moderate' | 'none'
 });
 ```
 
@@ -134,7 +143,7 @@ const context = await persona.getContext({
 
 ### Vercel
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/[YOUR-REPO]/assistant-ui-kontext-starter&env=NEXT_PUBLIC_KONTEXT_API_KEY,KONTEXT_API_KEY,OPENAI_API_KEY)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/[YOUR-REPO]/assistant-ui-kontext-starter&env=KONTEXT_API_KEY,KONTEXT_API_URL,NEXT_PUBLIC_KONTEXT_API_URL,OPENAI_API_KEY)
 
 ### Environment Variables
 
@@ -142,8 +151,9 @@ Configure these in your deployment platform:
 
 | Variable | Description |
 |----------|-------------|
-| `NEXT_PUBLIC_KONTEXT_API_KEY` | Client-side Kontext API key |
 | `KONTEXT_API_KEY` | Server-side Kontext API key |
+| `KONTEXT_API_URL` | Kontext API base URL (use `http://localhost:8000` for the local SDK) |
+| `NEXT_PUBLIC_KONTEXT_API_URL` | Client-side Kontext API base URL |
 | `OPENAI_API_KEY` | OpenAI API key |
 
 ### Other Platforms

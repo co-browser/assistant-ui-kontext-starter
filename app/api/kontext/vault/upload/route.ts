@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { Persona } from "@kontext.dev/kontext-sdk";
+import { createKontext } from "@/lib/server-kontext";
 
 export const runtime = "nodejs";
 
@@ -10,7 +10,7 @@ export async function POST(req: Request) {
     const cookieStore = await cookies();
     const userId = cookieStore.get("kontext_user_id")?.value;
     if (!userId) {
-      return Response.json({ error: "User not connected" }, { status: 401 });
+      return Response.json({ error: "Missing Kontext user" }, { status: 401 });
     }
 
     const contentLength = req.headers.get("content-length");
@@ -37,20 +37,9 @@ export async function POST(req: Request) {
       return Response.json({ error: "File too large" }, { status: 413 });
     }
 
-    const persona = process.env.KONTEXT_API_URL
-      ? new Persona({ apiKey: process.env.KONTEXT_API_KEY!, apiUrl: process.env.KONTEXT_API_URL })
-      : new Persona({ apiKey: process.env.KONTEXT_API_KEY! });
+    const kontext = createKontext(userId);
+    const result = await kontext.vault.upload({ userId, file });
 
-    const result = await persona.datasets.upload(file, { asUser: userId });
-    
-    // Store the datasetId for future search operations
-    cookieStore.set("kontext_dataset_id", result.datasetId, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    });
-    
     return Response.json(result);
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Upload failed";

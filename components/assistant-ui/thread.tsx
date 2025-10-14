@@ -7,12 +7,15 @@ import {
   ErrorPrimitive,
 } from "@assistant-ui/react";
 import type { FC } from "react";
+import { useEffect, useState } from "react";
+import { setClientCookie } from "@/lib/cookies-client";
+import { COOKIE_CHAT_MODE, MAX_AGE_DAY } from "@/lib/cookies";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  PlusIcon,
   CopyIcon,
   CheckIcon,
+  Loader2,
   PencilIcon,
   RefreshCwIcon,
   ChevronLeftIcon,
@@ -21,16 +24,15 @@ import {
 } from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
-import { useKontext } from "@kontext.dev/kontext-sdk/react";
-import { useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { useKontextCookie } from "@/hooks/useKontextCookie";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { useKontextVault } from "@/components/kontext-vault-provider";
 import { MarkdownText } from "./markdown-text";
 import { ToolFallback } from "./tool-fallback";
+import { UserQueryToggle } from "./user-query-toggle";
+import { useKontext } from "@kontext.dev/kontext-sdk/react";
+import { KontextConnectButton } from "@kontext.dev/kontext-sdk/components";
 
 export const Thread: FC = () => {
   return (
@@ -97,7 +99,7 @@ const ThreadWelcome: FC = () => {
               // aui-thread-welcome-message-motion-1
               className="text-2xl font-semibold"
             >
-              Hello there!
+              Hi! I&apos;m your Kontext profile assistant.
             </motion.div>
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -107,7 +109,7 @@ const ThreadWelcome: FC = () => {
               // aui-thread-welcome-message-motion-2
               className="text-muted-foreground/65 text-2xl"
             >
-              How can I help you today?
+              Ask anything and I&apos;ll tailor the answer to your saved context.
             </motion.div>
           </div>
         </div>
@@ -122,24 +124,14 @@ const ThreadWelcomeSuggestions: FC = () => {
     <div className="grid w-full gap-2 sm:grid-cols-2">
       {[
         {
-          title: "What are the advantages",
-          label: "of using Assistant Cloud?",
-          action: "What are the advantages of using Assistant Cloud?",
+          title: "Who am I?",
+          label: "Summarize my profile from Kontext",
+          action: "Who am I according to Kontext?",
         },
         {
-          title: "Write code to",
-          label: `demonstrate topological sorting`,
-          action: `Write code to demonstrate topological sorting`,
-        },
-        {
-          title: "Help me write an essay",
-          label: `about AI chat applications`,
-          action: `Help me write an essay about AI chat applications`,
-        },
-        {
-          title: "What is the weather",
-          label: "in San Francisco?",
-          action: "What is the weather in San Francisco?",
+          title: "What are my preferences?",
+          label: "Highlight the key things Kontext has learned",
+          action: "What are my preferences captured by Kontext?",
         },
       ].map((suggestedAction, index) => (
         <motion.div
@@ -149,7 +141,7 @@ const ThreadWelcomeSuggestions: FC = () => {
           transition={{ delay: 0.05 * index }}
           key={`suggested-action-${suggestedAction.title}-${index}`}
           // aui-thread-welcome-suggestion-display
-          className="[&:nth-child(n+3)]:hidden sm:[&:nth-child(n+3)]:block"
+          className=""
         >
           <ThreadPrimitive.Suggestion
             prompt={suggestedAction.action}
@@ -176,177 +168,96 @@ const ThreadWelcomeSuggestions: FC = () => {
 };
 
 const Composer: FC = () => {
+  const { selectedFileId } = useKontextVault();
+  const [mode, setMode] = useState<"profile" | "vault">("profile");
+
+  useEffect(() => {
+    setClientCookie(COOKIE_CHAT_MODE, mode, MAX_AGE_DAY);
+  }, [mode]);
+
+  const focusLabel = selectedFileId ? `File ${selectedFileId.slice(0, 8)} only` : "All files";
+
   return (
-    // aui-composer-wrapper
     <div className="bg-background relative mx-auto flex w-full max-w-[var(--thread-max-width)] flex-col gap-4 px-[var(--thread-padding-x)] pb-4 md:pb-6">
       <ThreadScrollToBottom />
       <ThreadPrimitive.Empty>
         <ThreadWelcomeSuggestions />
       </ThreadPrimitive.Empty>
-      
-      {/* aui-composer-root */}
-      <ComposerPrimitive.Root className="focus-within::ring-offset-2 relative flex w-full flex-col rounded-2xl focus-within:ring-2 focus-within:ring-black dark:focus-within:ring-white">
-        {/* aui-composer-input */}
+
+      <ComposerPrimitive.Root className="relative mt-8 flex w-full flex-col rounded-2xl focus-within:ring-1 focus-within:ring-muted-foreground/40 dark:focus-within:ring-muted-foreground/30">
+        {/* Mode Dock attached to composer top */}
+        <div
+          role="group"
+          aria-label="Chat mode"
+          className="absolute -top-4 left-1/2 z-10 -translate-x-1/2 inline-flex items-center gap-1 rounded-full bg-background/85 px-1 py-1 shadow-md ring-1 ring-border backdrop-blur-md"
+        >
+          <Button
+            type="button"
+            variant={mode === "profile" ? "secondary" : "ghost"}
+            size="sm"
+            aria-pressed={mode === "profile"}
+            className={cn(
+              "h-7 px-3 text-xs rounded-full transition-[color,background-color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-primary/40",
+              mode === "profile"
+                ? "glow-kontext bg-background text-foreground shadow-md shadow-black/10"
+                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+            )}
+            onClick={() => setMode("profile")}
+          >
+            Profile
+          </Button>
+          <Button
+            type="button"
+            variant={mode === "vault" ? "secondary" : "ghost"}
+            size="sm"
+            aria-pressed={mode === "vault"}
+            className={cn(
+              "h-7 px-3 text-xs rounded-full transition-[color,background-color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-primary/40",
+              mode === "vault"
+                ? "glow-kontext bg-background text-foreground shadow-md shadow-black/10"
+                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+            )}
+            onClick={() => setMode("vault")}
+          >
+            Vault
+          </Button>
+        </div>
         <ComposerPrimitive.Input
           placeholder="Send a message..."
-          className={
-            "bg-muted border-border dark:border-muted-foreground/15 focus:outline-primary placeholder:text-muted-foreground max-h-[calc(50dvh)] min-h-16 w-full resize-none rounded-t-2xl border-x border-t px-4 pt-2 pb-3 text-base outline-none"
-          }
+          className="bg-muted border-border dark:border-muted-foreground/15 focus:outline-primary placeholder:text-muted-foreground max-h-[calc(50dvh)] min-h-16 w-full resize-none rounded-t-2xl border-x border-t px-4 pt-2 pb-3 text-base outline-none"
           rows={1}
           autoFocus
           aria-label="Message input"
         />
-        <ComposerAction />
+        <ComposerAction mode={mode} focusLabel={focusLabel} />
       </ComposerPrimitive.Root>
     </div>
   );
 };
 
-const ComposerAction: FC = () => {
-  const { isConnected } = useKontext();
-  useKontextCookie(); // Ensure cookie is set for uploads
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState<{ status: string; datasetId: string | null } | null>(null);
-
-  const selectFile = () => {
-    if (!isConnected) {
-      window.alert("Connect Kontext to upload");
-      return;
-    }
-    fileInputRef.current?.click();
-  };
-
-  const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const inputElement = e.currentTarget;
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const type = file.type || "";
-    const isText = type.startsWith("text/");
-    const isJson = type === "application/json";
-    if (!isText && !isJson) {
-      window.alert("Only text files (.txt, .csv, .md, etc.) or .json supported");
-      inputElement.value = "";
-      return;
-    }
-    setUploading(true);
-    setUploadStatus({ status: "uploading", datasetId: null });
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/kontext/datasets/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Upload failed");
-      
-      const datasetId = data.datasetId;
-      setUploadStatus({ status: "processing", datasetId });
-      
-      const iv = window.setInterval(async () => {
-        try {
-          const u = await fetch(`/api/kontext/datasets/status?jobId=${encodeURIComponent(data.jobId)}`);
-          const s = await u.json();
-          const status = s?.status || "processing";
-          setUploadStatus({ status, datasetId });
-          if (status === "completed" || status === "error" || status === "failed") {
-            window.clearInterval(iv);
-            setUploading(false);
-            // Hide status after 3 seconds on completion
-            if (status === "completed") {
-              setTimeout(() => setUploadStatus(null), 3000);
-            }
-          }
-        } catch {
-          window.clearInterval(iv);
-          setUploading(false);
-          setUploadStatus({ status: "error", datasetId });
-        }
-      }, 1000);
-    } catch {
-      setUploadStatus({ status: "error", datasetId: null });
-      setUploading(false);
-      // Clear error after 3 seconds
-      setTimeout(() => setUploadStatus(null), 3000);
-    } finally {
-      inputElement.value = ""; // reset to allow reselect same file
-    }
-  };
-
+const ComposerAction: FC<{ mode: "profile" | "vault"; focusLabel: string }> = ({ mode, focusLabel }) => {
   return (
-    // aui-composer-action-wrapper
-    <div className="bg-muted border-border dark:border-muted-foreground/15 relative flex items-center justify-between rounded-b-2xl border-x border-b p-2">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".txt,.csv,.md,.json,text/*,application/json"
-        className="hidden"
-        onChange={onFileChange}
-      />
-      <div className="flex items-center gap-1.5">
-        {/* Glow wrapper to match Kontext logo illumination (always on, stronger on hover) */}
-        <div className="relative group">
-          <div className="absolute -inset-1 rounded-lg bg-gradient-to-r from-purple-600/20 to-pink-600/20 blur opacity-60 group-hover:opacity-100 transition duration-300" />
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn(
-              "relative bg-background/80 ring-1 ring-border/50 hover:bg-background/90 h-8 text-xs transition-all",
-              uploading ? "w-8 px-0" : "px-2.5"
-            )}
-            onClick={selectFile}
-            disabled={uploading}
-            aria-label={uploading ? "Uploading to Kontext" : "Add to Kontext"}
-          >
-            {uploading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <>
-                <PlusIcon className="h-3.5 w-3.5 mr-1.5" />
-                Add to Kontext
-              </>
-            )}
-          </Button>
-        </div>
-        
-        {/* Clean status display next to button */}
-        {uploadStatus && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
-            className="flex items-center"
-          >
-            <Badge 
-              variant={
-                uploadStatus.status === "completed" ? "secondary" : 
-                uploadStatus.status === "error" || uploadStatus.status === "failed" ? "destructive" : 
-                "outline"
-              }
-              className="text-[10px] h-6 px-2 py-0 font-normal flex items-center"
-            >
-              {uploadStatus.status === "completed" && <CheckIcon className="h-2.5 w-2.5" />}
-              {uploadStatus.status === "error" && "Error"}
-              {uploadStatus.status === "failed" && "Failed"}
-              {uploadStatus.status === "processing" && "Processing"}
-              {uploadStatus.status === "uploading" && "Uploading"}
-              {uploadStatus.datasetId && uploadStatus.status === "completed" && (
-                <span className="ml-0.5 opacity-60">{uploadStatus.datasetId.slice(0, 6)}</span>
-              )}
-            </Badge>
-          </motion.div>
+    <div className="bg-muted border-border dark:border-muted-foreground/15 flex items-center justify-between gap-2 rounded-b-2xl border-x border-b px-4 py-2">
+      <div className="min-h-8 inline-flex items-center">
+        {mode === "profile" ? (
+          <UserQueryToggle label="Use message for context" />
+        ) : (
+          <span className="inline-flex items-center gap-2 text-[11px] text-muted-foreground">
+            <span>Scope:</span>
+            <span className="inline-flex items-center rounded-full border border-muted-foreground/30 bg-background/60 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+              {focusLabel}
+            </span>
+          </span>
         )}
       </div>
-
       <ThreadPrimitive.If running={false}>
         <ComposerPrimitive.Send asChild>
           <Button
             type="submit"
             variant="default"
-            // aui-composer-send
             className="dark:border-muted-foreground/90 border-muted-foreground/60 hover:bg-primary/75 size-8 rounded-full border"
             aria-label="Send message"
           >
-            {/* aui-composer-send-icon */}
             <ArrowUpIcon className="size-5" />
           </Button>
         </ComposerPrimitive.Send>
@@ -356,13 +267,11 @@ const ComposerAction: FC = () => {
         <ComposerPrimitive.Cancel asChild>
           <Button
             type="button"
-            variant="default"
-            // aui-composer-cancel
-            className="dark:border-muted-foreground/90 border-muted-foreground/60 hover:bg-primary/75 size-8 rounded-full border"
+            variant="outline"
+            className="hover:bg-muted size-8 rounded-full"
             aria-label="Stop generating"
           >
-            {/* aui-composer-cancel-icon */}
-            <Square className="size-3.5 fill-white dark:size-4 dark:fill-black" />
+            <Square className="size-3.5" />
           </Button>
         </ComposerPrimitive.Cancel>
       </ThreadPrimitive.If>
@@ -383,11 +292,15 @@ const MessageError: FC = () => {
 };
 
 const AssistantMessage: FC = () => {
+  const { isGmailConnected, connectionStatus, isLoading, isUserReady, gmailStatus } = useKontext();
+  const statusLoading =
+    isLoading || connectionStatus === "initializing" || !isUserReady || gmailStatus === "unknown";
+  const showConnectCta = !statusLoading && !isGmailConnected;
   return (
     <MessagePrimitive.Root asChild>
       <motion.div
         // aui-assistant-message-root
-        className="relative mx-auto grid w-full max-w-[var(--thread-max-width)] grid-cols-[auto_auto_1fr] grid-rows-[auto_1fr] px-[var(--thread-padding-x)] py-4"
+        className="relative mx-auto grid w-full max-w-[var(--thread-max-width)] grid-cols-[auto_auto_1fr] grid-rows-[auto_1fr_auto] gap-y-2 px-[var(--thread-padding-x)] py-4"
         initial={{ y: 5, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         data-role="assistant"
@@ -406,6 +319,24 @@ const AssistantMessage: FC = () => {
             }}
           />
           <MessageError />
+          <MessagePrimitive.If last>
+            {statusLoading && (
+              <div className="mt-3 inline-flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-muted-foreground/25 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span className="font-medium text-foreground">Preparing Kontext…</span>
+                </div>
+              </div>
+            )}
+            {showConnectCta && (
+              <div className="mt-3 inline-flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-muted-foreground/25 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <div className="leading-tight">
+                  <span className="font-medium text-foreground">Connect Gmail for personalization.</span>
+                </div>
+                <KontextConnectButton size="sm" connectLabel="Connect Gmail" reconnectLabel="Reconnect" />
+              </div>
+            )}
+          </MessagePrimitive.If>
         </div>
 
         <AssistantActionBar />

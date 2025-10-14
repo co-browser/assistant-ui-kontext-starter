@@ -159,3 +159,24 @@
     }
   }
 }
+
+@layer utilities {
+  .glow-kontext {
+    position: relative;
+    background: linear-gradient(120deg, rgba(195, 115, 255, 0.95), rgba(96, 165, 250, 0.95), rgba(255, 151, 227, 0.95));
+    background-size: 300% 300%;
+    animation: kontext-hue 6s ease-in-out infinite;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    -webkit-background-clip: text;
+  }
+}
+
+@keyframes kontext-hue {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useKontext } from "@kontext.dev/kontext-sdk/react";
+import { useRouter } from "next/navigation";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,41 +10,30 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { RefreshCw, LogOut, Loader2 } from "lucide-react";
+import { RefreshCw, LogOut, Loader2, Mail } from "lucide-react";
 
 interface KontextManageDropdownProps {
   trigger: React.ReactNode;
 }
 
 export function KontextManageDropdown({ trigger }: KontextManageDropdownProps) {
-  const { isConnected, connectGmail, disconnect, refreshProfile } = useKontext();
-  const [loading, setLoading] = useState(false);
+  const {
+    isGmailConnected,
+    gmailStatus,
+    connectionStatus,
+    connectGmail,
+    refreshProfile,
+    isRefreshingProfile,
+  } = useKontext();
+  const router = useRouter();
+  const [pendingAction, setPendingAction] = useState<"connect" | "disconnect" | null>(null);
 
-  const handleRefresh = async () => {
-    if (!isConnected) return;
-    setLoading(true);
+  const runAction = async (action: "connect" | "disconnect", fn: () => Promise<void>) => {
+    setPendingAction(action);
     try {
-      await refreshProfile();
+      await fn();
     } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDisconnect = async () => {
-    setLoading(true);
-    try {
-      await disconnect();
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleConnect = async () => {
-    setLoading(true);
-    try {
-      await connectGmail();
-    } finally {
-      setLoading(false);
+      setPendingAction(null);
     }
   };
 
@@ -53,14 +43,14 @@ export function KontextManageDropdown({ trigger }: KontextManageDropdownProps) {
         {trigger}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {isConnected ? (
+        {isGmailConnected ? (
           <>
             <DropdownMenuItem 
-              onClick={handleRefresh} 
-              disabled={loading}
+              onClick={() => refreshProfile()} 
+              disabled={isRefreshingProfile}
               className="px-2 py-1.5 text-xs flex items-center gap-1.5"
             >
-              {loading ? (
+              {isRefreshingProfile ? (
                 <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/60" />
               ) : (
                 <RefreshCw className="h-3 w-3 text-muted-foreground/60" />
@@ -69,24 +59,37 @@ export function KontextManageDropdown({ trigger }: KontextManageDropdownProps) {
             </DropdownMenuItem>
             <DropdownMenuSeparator className="my-0.5" />
             <DropdownMenuItem 
-              onClick={handleDisconnect} 
-              disabled={loading}
+              onClick={() => runAction("disconnect", async () => {
+                await fetch("/api/kontext/disconnect", { method: "POST" });
+                router.refresh();
+              })} 
+              disabled={pendingAction !== null}
               className="px-2 py-1.5 text-xs flex items-center gap-1.5"
             >
-              <LogOut className="h-3 w-3 text-muted-foreground/60" />
+              {pendingAction === "disconnect" ? (
+                <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/60" />
+              ) : (
+                <LogOut className="h-3 w-3 text-muted-foreground/60" />
+              )}
               <span className="leading-tight">Disconnect</span>
             </DropdownMenuItem>
           </>
         ) : (
           <DropdownMenuItem 
-            onClick={handleConnect} 
-            disabled={loading}
+            onClick={() => runAction("connect", connectGmail)} 
+            disabled={pendingAction !== null}
             className="px-2 py-1.5 text-xs flex items-center gap-1.5"
           >
-            {loading ? (
+            {pendingAction === "connect" ? (
               <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/60" />
-            ) : null}
-            <span className="leading-tight">Connect</span>
+            ) : (
+              <Mail className="h-3 w-3 text-muted-foreground/60" />
+            )}
+            <span className="leading-tight">
+              {gmailStatus === "error" || connectionStatus === "token-error"
+                ? "Reconnect Gmail"
+                : "Connect Gmail"}
+            </span>
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
