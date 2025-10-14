@@ -44,8 +44,8 @@ cp .env.example .env.local
 ```env
 # Kontext SDK
 KONTEXT_API_KEY=ktextXXXXXXXXXXXXXXXX
-KONTEXT_API_URL=http://localhost:8000
-NEXT_PUBLIC_KONTEXT_API_URL=http://localhost:8000
+KONTEXT_API_URL=https://api.kontext.dev
+NEXT_PUBLIC_KONTEXT_API_URL=https://api.kontext.dev
 
 # OpenAI
 OPENAI_API_KEY=sk-XXXXXXXXXXXXXXXXXX
